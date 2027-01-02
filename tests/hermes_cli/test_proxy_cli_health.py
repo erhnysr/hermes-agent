@@ -147,6 +147,18 @@ class TestCmdHealth:
             # Polled more than once before giving up at the deadline.
             assert gs.call_count > 1
 
+    def test_parsed_health_without_timeout_probes_once(self):
+        """``hermes egress health`` with no ``--timeout`` parses it as None: one probe, no polling."""
+        from hermes_cli.proxy_cli import register_cli
+
+        parser = argparse.ArgumentParser()
+        register_cli(parser)
+        args = parser.parse_args(["health"])
+        down = _make_status(pid=None, listening=False)
+        with _env(down), patch("hermes_cli.proxy_cli.ip.get_status", return_value=down) as gs:
+            assert args.func(args) == 2
+        assert gs.call_count == 1
+
     def test_watch_keyboard_interrupt_returns_2(self):
         with _env(_make_status(pid=None, listening=False)):
             with patch("time.sleep", side_effect=KeyboardInterrupt):

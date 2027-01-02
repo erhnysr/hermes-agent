@@ -66,7 +66,7 @@ def register_cli(parent_parser: argparse.ArgumentParser) -> None:
         ("health", "Check whether the iron-proxy is running and accepting connections", cmd_health, [
             ("--watch", dict(action="store_true",
                              help="Poll every second until the proxy is healthy (or Ctrl-C)")),
-            ("--timeout", dict(type=int, default=0, metavar="SECONDS",
+            ("--timeout", dict(type=int, metavar="SECONDS",
                                help="Exit non-zero if proxy is not healthy within SECONDS (0 = no timeout)")),
         ]),
     ]
@@ -493,7 +493,7 @@ def cmd_health(args: argparse.Namespace) -> int:
 
     console = Console()
     watch = getattr(args, "watch", False)
-    timeout = getattr(args, "timeout", 0)
+    timeout = getattr(args, "timeout", None) or 0  # no --timeout parses as None
     deadline = (time.monotonic() + timeout) if timeout > 0 else None
 
     def _check() -> int:
