@@ -509,6 +509,12 @@ def cmd_health(args: argparse.Namespace) -> int:
         if not status.pid:
             console.print("[red]✗[/red]  iron-proxy is not running")
             return 2
+        if not status.configured:
+            console.print(
+                f"[red]✗[/red]  iron-proxy pid {status.pid} on {endpoint} is running "
+                "but not configured (proxy.yaml or ca.crt is missing)"
+            )
+            return 2
         if not status.listening:
             console.print(
                 f"[yellow]⚠[/yellow]  iron-proxy pid {status.pid} exists "
@@ -529,15 +535,20 @@ def cmd_health(args: argparse.Namespace) -> int:
         return _check()
 
     # --watch (or a positive --timeout): poll every second until healthy or
-    # the deadline expires
+    # the deadline expires.  The wait before a probe never runs past the
+    # deadline, so the last probe starts at the deadline at the latest.
     try:
         while True:
             rc = _check()
             if rc == 0:
                 return 0
-            if deadline is not None and time.monotonic() >= deadline:
+            if deadline is None:
+                time.sleep(1)
+                continue
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
                 return rc
-            time.sleep(1)
+            time.sleep(min(1.0, remaining))
     except KeyboardInterrupt:
         console.print()
         return 2
