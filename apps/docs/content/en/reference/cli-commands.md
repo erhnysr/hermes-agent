@@ -919,7 +919,7 @@ hermes egress status                   # binary + config + pid + listening + map
 hermes egress status --show-tokens     # print proxy tokens in full (default: redacted)
 
 hermes egress health                   # one-shot liveness check
-                                       #   (exit 0 = up, 1 = port closed, 2 = stopped)
+                                       #   (exit 0 = up, 1 = port closed, 2 = stopped or not configured)
 hermes egress health --watch           # poll every second until healthy (or Ctrl-C)
 hermes egress health --timeout 30      # exit non-zero if not healthy within N seconds
                                        #   (implies polling — usable without --watch)

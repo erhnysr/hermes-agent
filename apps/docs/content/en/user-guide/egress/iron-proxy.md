@@ -238,7 +238,7 @@ hermes egress status --show-tokens     # print proxy tokens in full
                                        #   (default: redacted prefix + suffix only)
 
 hermes egress health                   # one-shot liveness check
-                                       #   (exit 0 = up, 1 = port closed, 2 = stopped)
+                                       #   (exit 0 = up, 1 = port closed, 2 = stopped or not configured)
 hermes egress health --watch           # poll until healthy (scripts / cron pre-checks)
 hermes egress health --timeout 30      # fail if not healthy within N seconds
 
@@ -439,7 +439,7 @@ If the nonce check fails, the code falls back to matching `argv[0]` basename aga
 Use `hermes egress health` to quickly diagnose proxy state before debugging further:
 
 ```bash
-hermes egress health                      # exit 0 = healthy, 1 = port closed, 2 = stopped
+hermes egress health                      # exit 0 = healthy, 1 = port closed, 2 = stopped or not configured
 hermes egress health --watch --timeout 30 # wait up to 30s for the proxy to come up
 ```
 
