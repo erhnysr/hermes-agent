@@ -15,12 +15,23 @@ def _args(watch=False, timeout=0):
     return ns
 
 
-def _make_status(pid, listening, tunnel_port=9090):
+def _make_status(pid, listening, tunnel_port=9090, configured=True):
     s = MagicMock()
     s.pid = pid
     s.listening = listening
     s.tunnel_port = tunnel_port
+    s.configured = configured
     return s
+
+
+@contextmanager
+def _fake_clock():
+    """``time.monotonic`` and ``time.sleep`` on one fake clock: a sleep moves it, nothing waits."""
+    now = [0.0]
+    with patch("time.monotonic", side_effect=lambda: now[0]), patch(
+        "time.sleep", side_effect=lambda seconds: now.__setitem__(0, now[0] + seconds)
+    ):
+        yield now
 
 
 @contextmanager
@@ -66,14 +77,40 @@ class TestCmdHealth:
         with _env(_make_status(pid=1234, listening=False)):
             assert cmd_health(_args()) == 1
 
+    def test_running_but_unconfigured_returns_2(self):
+        """A live daemon whose proxy.yaml or CA is gone is "not configured": exit 2, as the
+        exit-code contract says, even while its port still answers."""
+        status = _make_status(pid=1234, listening=True, configured=False)
+        with _env(status, capture_console=True) as console:
+            assert cmd_health(_args()) == 2
+        assert "not configured" in _printed(console)
+
     def test_watch_returns_0_when_healthy(self):
         with _env(_make_status(pid=1234, listening=True)):
             assert cmd_health(_args(watch=True)) == 0
 
     def test_watch_timeout_returns_nonzero(self):
         with _env(_make_status(pid=None, listening=False)):
-            with patch("time.sleep"):
+            with _fake_clock():
                 assert cmd_health(_args(watch=True, timeout=1)) != 0
+
+    def test_timeout_does_not_take_a_probe_made_after_the_deadline(self):
+        """The wait between probes stops at the deadline, so a proxy that only comes up after it
+        is not reported healthy. Each probe here takes 0.4s: a fixed one-second sleep after the
+        probe ending at 1.8s would start the next one at 2.8s, past the 2s deadline."""
+        down = _make_status(pid=None, listening=False)
+        up = _make_status(pid=1234, listening=True)
+        with _env(down), _fake_clock() as now:
+            starts = []
+
+            def probe():
+                starts.append(now[0])
+                now[0] += 0.4
+                return up if starts[-1] > 2 else down
+
+            with patch("hermes_cli.proxy_cli.ip.get_status", side_effect=probe):
+                assert cmd_health(_args(timeout=2)) == 2
+        assert max(starts) <= 2
 
     def test_timeout_without_watch_polls_until_healthy(self):
         """A positive --timeout without --watch must enter the polling loop,
@@ -134,8 +171,8 @@ class TestCmdHealth:
 
     def test_falls_back_to_loopback_when_config_absent(self):
         """No proxy.yaml → _probe_target() falls back to loopback, the same
-        default get_status() probes."""
-        status = _make_status(pid=1234, listening=True, tunnel_port=9090)
+        default get_status() probes, and the daemon is reported unconfigured."""
+        status = _make_status(pid=1234, listening=True, tunnel_port=9090, configured=False)
         with _env(status, listen=None, capture_console=True) as console:
-            assert cmd_health(_args()) == 0
+            assert cmd_health(_args()) == 2
         assert "127.0.0.1:9090" in _printed(console)
